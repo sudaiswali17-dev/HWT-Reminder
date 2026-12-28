@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HWT Reminders</title>
+<meta name="claude:search" content="A customer payment reminder list with due dates, days late and last paid date. Mark money taken or not paid, open WhatsApp or call, and share a reminder. Colorful cards by urgency.">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" sizes="192x192" href="icon-192.png">
+<meta name="theme-color" content="#155e63">
+<style>
+:root{--bg:#f0f3f3;--card:#fff;--ink:#17252a;--mute:#66777c;--line:#dbe3e4;--brand:#155e63;--on:#fff;--red:#d64545;--yel:#e5a100;--grn:#2e9461;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#101718;--card:#1a2426;--ink:#e8efef;--mute:#98a9ac;--line:#2d3b3e;--brand:#4fbcc2;--on:#08191b;--red:#ff6b6b;--yel:#ffc933;--grn:#55c78a;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
+main{max-width:540px;margin:auto;padding:14px}
+header{background:linear-gradient(135deg,#155e63,#22848b);color:#fff;border-radius:18px;padding:18px;display:flex;justify-content:space-between;align-items:center}
+header b{font-size:44px;line-height:1}header h1{font-size:20px;margin:0 0 4px}header div:last-child{text-align:center}
+input,textarea,button,a.btn,label.btn{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;text-align:center}
+input,textarea{width:100%}.go{background:var(--brand);color:var(--on);border-color:var(--brand);font-weight:700}
+form{display:grid;gap:8px;margin-top:10px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;box-shadow:0 2px 8px #0000000f}
+.card{border-left:7px solid var(--grn)}.today{border-left-color:var(--yel)}.late{border-left-color:var(--red)}
+.top{display:flex;justify-content:space-between;gap:8px}.top b{font-size:18px}
+.tag{font-size:13px;font-weight:700;color:var(--grn);white-space:nowrap}.today .tag{color:var(--yel)}.late .tag{color:var(--red)}
+small{color:var(--mute);display:block}.row{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-top:8px}.row.two{grid-template-columns:1fr 1fr}
+.row>*{font-size:14px}.days{display:flex;gap:6px;overflow-x:auto;margin:8px 0}.days button{border-radius:20px}.days .go{flex:none}
+h2{font-size:16px;margin:18px 0 0}summary{cursor:pointer;font-weight:700}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>🔔 HWT Reminders</h1><span id="date0"></span></div><div><b id="count">0</b><br>due today</div></header>
+<details class="box" id="panel"><summary id="ftitle">➕ Add customer</summary>
+<form id="form">
+  <input id="name" dir="auto" autocomplete="off" placeholder="Customer name" required>
+  <input id="phone" type="tel" autocomplete="off" placeholder="Phone, e.g. 03001234567">
+  <input id="area" dir="auto" autocomplete="off" placeholder="Area / city">
+  <textarea id="note" dir="auto" placeholder="Note" rows="2"></textarea>
+  <label>Due date<input id="date" type="date" required></label>
+  <label>Repeat every (days)<input id="gap" type="number" min="1" value="7" required></label>
+  <button class="go">Save</button><button type="button" id="cancel">Cancel</button>
+</form></details>
+<input id="search" type="search" dir="auto" autocomplete="off" placeholder="🔍 Search name or area">
+<div class="days" id="days"></div>
+<div id="list"></div>
+<div class="row two"><button id="save">⬇️ Backup</button><label class="btn">⬆️ Restore<input id="load" type="file" accept=".json" hidden></label></div>
+<small id="msg" role="status"></small>
+</main>
+<script>
+const K="hwt-reminders", $=id=>document.getElementById(id);
+let list=[], editing=null, weekday=-1;
+try{list=JSON.parse(localStorage.getItem(K))||[]}catch(e){}
+const iso=d=>new Date(d.getTime()-d.getTimezoneOffset()*6e4).toISOString().slice(0,10);
+const day=s=>new Date(s+"T12:00"), now=()=>iso(new Date());
+const add=(s,n)=>{const d=day(s);d.setDate(d.getDate()+n);return iso(d)};
+const nice=s=>day(s).toLocaleDateString("en-GB",{weekday:"short",day:"numeric",month:"short"});
+const esc=s=>String(s||"").replace(/[&<>"']/g,c=>`&#${c.charCodeAt(0)};`);
+const due=c=>c.retry||c.date;
+const say=t=>$("msg").textContent=t;
+function store(){
+  try{localStorage.setItem(K,JSON.stringify(list));say("")}catch(e){say("Could not save on this phone.")}
+  render();
+}
+function card(c){
+  const t=now(), late=Math.round((day(t)-day(c.date))/864e5);
+  const cls=due(c)>t?"":late>0?"late":"today";
+  const tag=late>0?`${late} day${late>1?"s":""} late`:due(c)===t?"Today":nice(due(c));
+  let p=String(c.phone||"").replace(/\D/g,""); if(p.startsWith("00"))p=p.slice(2); else if(p[0]==="0")p="92"+p.slice(1);
+  return `<div class="box card ${cls}" data-i="${list.indexOf(c)}">
+  <div class="top"><b dir="auto">${esc(c.name)}</b><span class="tag">${tag}</span></div>
+  <small>${c.area?"📍 "+esc(c.area)+" · ":""}every ${c.gap||7} days</small>
+  <small>${c.retry?"Try again: "+nice(c.retry):"Due: "+nice(c.date)}${c.paid?" · Last paid: "+nice(c.paid):""}</small>
+  ${c.note?`<small dir="auto">📝 ${esc(c.note)}</small>`:""}
+  <div class="row two"><button class="go" data-a="paid">✅ Money taken</button><button data-a="no">⏳ Didn't pay</button></div>
+  <div class="later" hidden><div class="row two"><button data-a="tomorrow">Tomorrow</button><input type="date" min="${add(t,1)}" aria-label="Try again on"></div></div>
+  <div class="row">${p?`<a class="btn" href="whatsapp://send?phone=${p}">💬 WhatsApp</a><a class="btn" href="tel:${esc(c.phone)}">📞 Call</a>`:""}<button data-a="share">⏰ Remind me</button>
+  <button data-a="edit">✏️ Edit</button><button data-a="del">🗑️ Delete</button>${c.prev?'<button data-a="undo">↩️ Undo</button>':""}</div></div>`;
+}
+function render(){
+  const t=now(), q=$("search").value.trim().toLowerCase();
+  $("date0").textContent=nice(t);
+  $("count").textContent=list.filter(c=>due(c)<=t).length;
+  $("days").innerHTML=["All","Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((n,i)=>{
+    const v=i===0?-1:i%7; return `<button data-d="${v}" class="${v===weekday?"go":""}">${n}</button>`}).join("");
+  const shown=list.filter(c=>(c.name+" "+(c.area||"")).toLowerCase().includes(q)&&(weekday<0||day(c.date).getDay()===weekday))
+    .sort((a,b)=>due(a).localeCompare(due(b)));
+  const a=shown.filter(c=>due(c)<=t), b=shown.filter(c=>due(c)>t);
+  $("list").innerHTML=(a.length?`<h2>Collect now (${a.length})</h2>`+a.map(card).join(""):"")+
+    (b.length?"<h2>Coming up</h2>"+b.map(card).join(""):"")||`<div class="box">${list.length?"No customers match.":"No customers yet. Add your first one."}</div>`;
+}
+function reset(){editing=null;$("form").reset();$("panel").open=false;$("ftitle").textContent="➕ Add customer"}
+$("form").onsubmit=e=>{
+  e.preventDefault();
+  const v={name:$("name").value.trim(),phone:$("phone").value.trim(),area:$("area").value.trim(),note:$("note").value.trim(),date:$("date").value,gap:+$("gap").value};
+  if(!editing) list.push(v);
+  else{if(v.date!==editing.date){delete editing.retry;delete editing.prev} Object.assign(editing,v)}
+  reset(); store();
+};
+$("cancel").onclick=reset;
+$("search").oninput=render;
+$("days").onclick=e=>{if(e.target.dataset.d){weekday=+e.target.dataset.d;render()}};
+function snapshot(c){c.prev={date:c.date,retry:c.retry,paid:c.paid}}
+function retry(c,d){if(!d||d<=now())return;snapshot(c);c.retry=d;store()}
+$("list").onclick=async e=>{
+  const b=e.target.closest("[data-a]"); if(!b) return;
+  const box=b.closest("[data-i]"), c=list[box.dataset.i], a=b.dataset.a;
+  if(a==="paid"){
+    snapshot(c);
+    do c.date=add(c.date,c.gap||7); while(c.date<=now());
+    c.paid=now(); delete c.retry; store();
+  }else if(a==="no") box.querySelector(".later").hidden^=1;
+  else if(a==="tomorrow") retry(c,add(now(),1));
+  else if(a==="undo"){Object.assign(c,c.prev);delete c.prev;store()}
+  else if(a==="del"){
+    if(!b.dataset.sure){b.dataset.sure=1;b.textContent="Tap again";return}
+    list.splice(list.indexOf(c),1);reset();store();
+  }else if(a==="edit"){
+    reset();editing=c;
+    for(const k of ["name","phone","area","note","date"]) $(k).value=c[k]||"";
+    $("gap").value=c.gap||7;$("ftitle").textContent="✏️ Edit customer";$("panel").open=true;$("panel").scrollIntoView();
+  }else if(a==="share"){
+    const text=`Collect payment: ${c.name}${c.area?" ("+c.area+")":""}, ${nice(due(c))}${c.note?". "+c.note:""}`;
+    try{await navigator.share({text})}catch(x){if(x.name!=="AbortError")say("Sharing does not work here. Open the app from its GitHub link.")}
+  }
+};
+$("list").onchange=e=>{if(e.target.type==="date") retry(list[e.target.closest("[data-i]").dataset.i],e.target.value)};
+$("save").onclick=()=>{
+  const a=document.createElement("a");
+  a.href=URL.createObjectURL(new Blob([JSON.stringify(list)],{type:"application/json"}));
+  a.download="reminders-backup.json"; a.click();
+};
+$("load").onchange=async e=>{
+  try{
+    const x=JSON.parse(await e.target.files[0].text());
+    if(!x.every(c=>c.name&&/^\d{4}-\d\d-\d\d$/.test(c.date))) throw 0;
+    list=x; reset(); store();
+  }catch(err){say("That is not a reminders backup file.")}
+};
+document.addEventListener("visibilitychange",render);
+render();
+</script>
+</body>
+</html>
