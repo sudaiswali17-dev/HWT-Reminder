@@ -15,7 +15,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px system-ui,sans-serif}
 main{max-width:540px;margin:auto;padding:14px}
 header{background:linear-gradient(135deg,#155e63,#22848b);color:#fff;border-radius:18px;padding:18px;display:flex;justify-content:space-between;align-items:center}
-header b{font-size:44px;line-height:1}header h1{font-size:20px;margin:0 0 4px}header div:last-child{text-align:center}
+header b{font-size:44px;line-height:1}header h1{font-size:20px;margin:0 0 4px}
 input,textarea,button,a.btn,label.btn{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--ink);cursor:pointer;text-decoration:none;text-align:center}
 input,textarea{width:100%}.go{background:var(--brand);color:var(--on);border-color:var(--brand);font-weight:700}
 form{display:grid;gap:8px;margin-top:10px}
@@ -30,7 +30,9 @@ h2{font-size:16px;margin:18px 0 0}summary{cursor:pointer;font-weight:700}
 </head>
 <body>
 <main>
-<header><div><h1>🔔 HWT Reminders</h1><span id="date0"></span></div><div><b id="count">0</b><br>due today</div></header>
+<header><div><h1>🔔 HWT Reminders</h1><span id="date0"></span></div><div style="display:flex;gap:16px;text-align:center"><div><b id="total">0</b><br>customers</div><div><b id="count">0</b><br>due today</div></div></header>
+<button id="more" style="width:100%;margin-top:10px">Show more</button>
+<div class="box" id="areas" hidden></div>
 <details class="box" id="panel"><summary id="ftitle">➕ Add customer</summary>
 <form id="form">
   <input id="name" dir="auto" autocomplete="off" placeholder="Customer name" required>
@@ -81,6 +83,10 @@ function render(){
   const t=now(), q=$("search").value.trim().toLowerCase();
   $("date0").textContent=nice(t);
   $("count").textContent=list.filter(c=>due(c)<=t).length;
+  $("total").textContent=list.length;
+  const places={};
+  list.forEach(c=>{const n=(c.area||"").trim()||"No area", k=n.toLowerCase();(places[k]??={n,v:0}).v++});
+  $("areas").innerHTML=Object.values(places).sort((a,b)=>b.v-a.v).map(p=>`<div class="top"><span dir="auto">📍 ${esc(p.n)}</span><b>${p.v}</b></div>`).join("")||"No customers yet.";
   $("days").innerHTML=["All","Mon","Tue","Wed","Thu","Fri","Sat","Sun"].map((n,i)=>{
     const v=i===0?-1:i%7; return `<button data-d="${v}" class="${v===weekday?"go":""}">${n}</button>`}).join("");
   const shown=list.filter(c=>(c.name+" "+(c.area||"")).toLowerCase().includes(q)&&(weekday<0||day(c.date).getDay()===weekday))
@@ -99,6 +105,7 @@ $("form").onsubmit=e=>{
 };
 $("cancel").onclick=reset;
 $("search").oninput=render;
+$("more").onclick=()=>{$("areas").hidden=!$("areas").hidden;$("more").textContent=$("areas").hidden?"Show more":"Show less"};
 $("days").onclick=e=>{if(e.target.dataset.d){weekday=+e.target.dataset.d;render()}};
 function snapshot(c){c.prev={date:c.date,retry:c.retry,paid:c.paid}}
 function retry(c,d){if(!d||d<=now())return;snapshot(c);c.retry=d;store()}
